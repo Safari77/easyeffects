@@ -157,7 +157,7 @@ Nodes::Nodes(QObject* parent)
 }
 
 int Nodes::rowCount(const QModelIndex& /* parent */) const {
-  return list.size();
+  return qml_list.size();
 }
 
 QHash<int, QByteArray> Nodes::roleNames() const {
@@ -195,13 +195,13 @@ QHash<int, QByteArray> Nodes::roleNames() const {
 }
 
 QVariant Nodes::data(const QModelIndex& index, int role) const {
-  if (list.empty() || !index.isValid()) {
+  if (qml_list.empty() || !index.isValid()) {
     return "";
   }
 
-  const auto it = std::next(list.begin(), index.row());
+  const auto it = std::next(qml_list.begin(), index.row());
 
-  if (it == list.end()) {
+  if (it == qml_list.end()) {
     util::warning(std::format("Invalid model index.row(): {}", index.row()));
 
     return {};
@@ -272,73 +272,77 @@ QVariant Nodes::data(const QModelIndex& index, int role) const {
 }
 
 bool Nodes::setData(const QModelIndex& index, const QVariant& value, int role) {
-  auto it = std::next(list.begin(), index.row());
+  // setData is called only by QML. No protection needed here
 
-  if (static_cast<Roles>(role) == Roles::IsBlocklisted) {
-    if (value.canConvert<bool>()) {
-      it->is_blocklisted = value.toBool();
+  if (!index.isValid() || index.model() != this || index.row() < 0 || index.row() >= qml_list.size()) {
+    return false;
+  }
 
-      if (it->is_blocklisted) {
-        if (it->media_class == tags::pipewire::media_class::output_stream) {
-          auto blocklist = DbStreamOutputs::blocklist();
+  auto it = std::next(qml_list.begin(), index.row());
 
-          if (blocklist.indexOf(it->name) == -1) {
-            if (DbStreamOutputs::blocklistUsesMediaName()) {
-              blocklist.append(it->name + ":" + it->media_name);
-            } else {
-              blocklist.append(it->name);
-            }
+  if (static_cast<Roles>(role) == Roles::IsBlocklisted && value.canConvert<bool>()) {
+    it->is_blocklisted = value.toBool();
 
-            DbStreamOutputs::setBlocklist(blocklist);
+    if (it->is_blocklisted) {
+      if (it->media_class == tags::pipewire::media_class::output_stream) {
+        auto blocklist = DbStreamOutputs::blocklist();
+
+        if (blocklist.indexOf(it->name) == -1) {
+          if (DbStreamOutputs::blocklistUsesMediaName()) {
+            blocklist.append(it->name + ":" + it->media_name);
+          } else {
+            blocklist.append(it->name);
           }
 
-        } else if (it->media_class == tags::pipewire::media_class::input_stream) {
-          auto blocklist = DbStreamInputs::blocklist();
-
-          if (blocklist.indexOf(it->name) == -1) {
-            if (DbStreamInputs::blocklistUsesMediaName()) {
-              blocklist.append(it->name + ":" + it->media_name);
-            } else {
-              blocklist.append(it->name);
-            }
-
-            DbStreamInputs::setBlocklist(blocklist);
-          }
+          DbStreamOutputs::setBlocklist(blocklist);
         }
-      } else {
-        if (it->media_class == tags::pipewire::media_class::output_stream) {
-          auto blocklist = DbStreamOutputs::blocklist();
 
-          auto idx = blocklist.indexOf(it->name);
+      } else if (it->media_class == tags::pipewire::media_class::input_stream) {
+        auto blocklist = DbStreamInputs::blocklist();
 
-          idx = (idx == -1) ? blocklist.indexOf(it->application_id) : idx;
-
-          idx = (idx == -1) ? blocklist.indexOf(it->name + ":" + it->media_name) : idx;
-
-          if (idx != -1) {
-            blocklist.removeAt(idx);
-
-            DbStreamOutputs::setBlocklist(blocklist);
+        if (blocklist.indexOf(it->name) == -1) {
+          if (DbStreamInputs::blocklistUsesMediaName()) {
+            blocklist.append(it->name + ":" + it->media_name);
+          } else {
+            blocklist.append(it->name);
           }
-        } else if (it->media_class == tags::pipewire::media_class::input_stream) {
-          auto blocklist = DbStreamInputs::blocklist();
 
-          auto idx = blocklist.indexOf(it->name);
-
-          idx = (idx == -1) ? blocklist.indexOf(it->application_id) : idx;
-
-          idx = (idx == -1) ? blocklist.indexOf(it->name + ":" + it->media_name) : idx;
-
-          if (idx != -1) {
-            blocklist.removeAt(idx);
-
-            DbStreamInputs::setBlocklist(blocklist);
-          }
+          DbStreamInputs::setBlocklist(blocklist);
         }
       }
+    } else {
+      if (it->media_class == tags::pipewire::media_class::output_stream) {
+        auto blocklist = DbStreamOutputs::blocklist();
 
-      Q_EMIT dataChanged(index, index, {static_cast<int>(Roles::IsBlocklisted)});
+        auto idx = blocklist.indexOf(it->name);
+
+        idx = (idx == -1) ? blocklist.indexOf(it->application_id) : idx;
+
+        idx = (idx == -1) ? blocklist.indexOf(it->name + ":" + it->media_name) : idx;
+
+        if (idx != -1) {
+          blocklist.removeAt(idx);
+
+          DbStreamOutputs::setBlocklist(blocklist);
+        }
+      } else if (it->media_class == tags::pipewire::media_class::input_stream) {
+        auto blocklist = DbStreamInputs::blocklist();
+
+        auto idx = blocklist.indexOf(it->name);
+
+        idx = (idx == -1) ? blocklist.indexOf(it->application_id) : idx;
+
+        idx = (idx == -1) ? blocklist.indexOf(it->name + ":" + it->media_name) : idx;
+
+        if (idx != -1) {
+          blocklist.removeAt(idx);
+
+          DbStreamInputs::setBlocklist(blocklist);
+        }
+      }
     }
+
+    Q_EMIT dataChanged(index, index, {static_cast<int>(Roles::IsBlocklisted)});
   }
 
   return true;
@@ -349,13 +353,18 @@ auto Nodes::get_list() -> QList<NodeInfo> {
 }
 
 void Nodes::append(NodeInfo info) {
-  beginInsertRows(QModelIndex(), list.size(), list.size());
-
   list.append(info);
 
-  endInsertRows();
+  QMetaObject::invokeMethod(
+      QCoreApplication::instance(),
+      [this, info] {
+        beginInsertRows(QModelIndex(), qml_list.size(), qml_list.size());
 
-  Q_EMIT dataChanged(index(0), index(list.size() - 1));
+        qml_list.append(info);
+
+        endInsertRows();
+      },
+      Qt::QueuedConnection);
 }
 
 void Nodes::remove_by_id(const uint& id) {
@@ -374,14 +383,19 @@ void Nodes::remove_by_id(const uint& id) {
   }
 
   list[rowIndex].proxy = nullptr;
-
-  beginRemoveRows(QModelIndex(), rowIndex, rowIndex);
-
   list.remove(rowIndex);
 
-  endRemoveRows();
+  QMetaObject::invokeMethod(
+      QCoreApplication::instance(),
+      [this, rowIndex] {
+        beginRemoveRows(QModelIndex(), rowIndex, rowIndex);
 
-  Q_EMIT dataChanged(index(0), index(list.size() - 1));
+        qml_list[rowIndex].proxy = nullptr;
+        qml_list.remove(rowIndex);
+
+        endRemoveRows();
+      },
+      Qt::QueuedConnection);
 }
 
 void Nodes::remove_by_serial(const uint& serial) {
@@ -400,14 +414,19 @@ void Nodes::remove_by_serial(const uint& serial) {
   }
 
   list[rowIndex].proxy = nullptr;
-
-  beginRemoveRows(QModelIndex(), rowIndex, rowIndex);
-
   list.remove(rowIndex);
 
-  endRemoveRows();
+  QMetaObject::invokeMethod(
+      QCoreApplication::instance(),
+      [this, rowIndex] {
+        beginRemoveRows(QModelIndex(), rowIndex, rowIndex);
 
-  Q_EMIT dataChanged(index(0), index(list.size() - 1));
+        qml_list[rowIndex].proxy = nullptr;
+        qml_list.remove(rowIndex);
+
+        endRemoveRows();
+      },
+      Qt::QueuedConnection);
 }
 
 auto Nodes::has_serial(const uint& serial) -> bool {
@@ -552,15 +571,15 @@ auto Nodes::get_app_icon_name(const NodeInfo* node_info) -> QString {
 }
 
 QString Nodes::getNodeName(const uint& rowIndex) {
-  if (rowIndex >= list.size()) {
+  if (rowIndex >= qml_list.size()) {
     return "";
   }
 
-  return list[rowIndex].name;
+  return qml_list[rowIndex].name;
 }
 
 QString Nodes::getNodeDescription(QString nodeName) {
-  for (const auto& node : list) {
+  for (const auto& node : qml_list) {
     if (node.name == nodeName) {
       return node.description;
     }
@@ -570,8 +589,8 @@ QString Nodes::getNodeDescription(QString nodeName) {
 }
 
 QModelIndex Nodes::getModelIndexByName(QString nodeName) {
-  for (int n = 0; n < list.size(); n++) {
-    if (list[n].name == nodeName) {
+  for (int n = 0; n < qml_list.size(); n++) {
+    if (qml_list[n].name == nodeName) {
       return this->index(n);
     }
   }
