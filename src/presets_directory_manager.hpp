@@ -1,5 +1,5 @@
 /**
- * Copyright © 2017-2026 Wellington Wallace
+ * Copyright © 2017-2027 Wellington Wallace
  *
  * This file is part of Easy Effects.
  *
@@ -21,6 +21,9 @@
 
 #include <qlist.h>
 #include <qtypes.h>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QString>
 #include <filesystem>
@@ -61,6 +64,8 @@ class DirectoryManager {
                               const uint& top_scan_level,
                               const QString& origin,
                               const std::string& file_extension = json_ext) const -> QList<std::filesystem::path>;
+
+  static auto renameFile(const QString& file_path, QString new_name, const QString& target_dir = {}) -> QString;
 
   static constexpr auto json_ext = ".json";
   static constexpr auto* irs_ext = ".irs";

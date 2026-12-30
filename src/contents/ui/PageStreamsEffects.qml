@@ -1,5 +1,5 @@
 /**
- * Copyright © 2025-2026 Wellington Wallace
+ * Copyright © 2025-2027 Wellington Wallace
  *
  * This file is part of Easy Effects.
  *
@@ -249,6 +249,7 @@ Kirigami.Page {
                     [PluginsBaseName.multibandGate]: Qt.resolvedUrl("MultibandGate.qml"),
                     [PluginsBaseName.multibandLimiter]: Qt.resolvedUrl("MultibandLimiter.qml"),
                     [PluginsBaseName.pitch]: Qt.resolvedUrl("Pitch.qml"),
+                    [PluginsBaseName.preamp]: Qt.resolvedUrl("Preamp.qml"),
                     [PluginsBaseName.reverb]: Qt.resolvedUrl("Reverb.qml"),
                     [PluginsBaseName.rnnoise]: Qt.resolvedUrl("RNNoise.qml"),
                     [PluginsBaseName.speex]: Qt.resolvedUrl("Speex.qml"),
